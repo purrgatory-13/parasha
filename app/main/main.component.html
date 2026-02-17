@@ -1,0 +1,287 @@
+<div class="main-container">
+  <!-- Уведомления -->
+  <div class="notifications-container">
+    @for (notification of notifications; track notification.id) {
+      <div class="notification notification-{{ notification.type }}" (click)="removeNotification(notification.id)">
+        <span class="notification-message">{{ notification.message }}</span>
+        <button class="notification-close" (click)="removeNotification(notification.id)">×</button>
+      </div>
+    }
+  </div>
+
+  <header class="header">
+    <div class="header-content">
+      <div class="header-left">
+        <h1>Лабораторная работа №4</h1>
+        <div class="student-info">
+          <p><strong>ФИО:</strong> Пингачева Лилия Сергеевна</p>
+          <p><strong>Группа:</strong> P3218</p>
+          <p><strong>Вариант:</strong> 18033</p>
+        </div>
+      </div>
+      <button class="btn btn-logout" (click)="logout()">Выйти</button>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <div class="input-section">
+      <h2>Параметры точки</h2>
+
+      <div class="form-group">
+        <label>Координата X (можно выбрать несколько):</label>
+        <div class="checkbox-group">
+          @for (x of xValues; track x) {
+            <label class="checkbox-label">
+              <input
+                type="checkbox"
+                [value]="x"
+                [checked]="isXSelected(x)"
+                (change)="onXChange(x, $event)"
+              />
+              <span>{{ x }}</span>
+            </label>
+          }
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="y">Координата Y (-5 ... 5):</label>
+        <input
+          type="text"
+          id="y"
+          name="y"
+          [(ngModel)]="yInput"
+          (input)="onYChange()"
+          class="form-control"
+          placeholder="Введите Y"
+        />
+        @if (yValue === null && yInput) {
+          <span class="error-message">Y должен быть числом от -5 до 5</span>
+        }
+      </div>
+
+      <div class="form-group">
+        <label>Параметр R (можно выбрать несколько):</label>
+        <div class="checkbox-group">
+          @for (r of rValues; track r) {
+            <label class="checkbox-label">
+              <input
+                type="checkbox"
+                [value]="r"
+                [checked]="isRSelected(r)"
+                (change)="onRChange(r, $event)"
+              />
+              <span>{{ r }}</span>
+            </label>
+          }
+        </div>
+      </div>
+
+      <button
+        class="btn btn-primary"
+        (click)="onSubmit()"
+        [disabled]="selectedX.length === 0 || yValue === null || selectedR.length === 0"
+      >
+        Проверить
+      </button>
+    </div>
+
+    <div class="graph-section">
+      <h2>График области</h2>
+      <svg
+        [attr.viewBox]="svgViewBox"
+        [attr.width]="svgSize"
+        [attr.height]="svgSize"
+        class="graph-svg"
+        (click)="onCanvasClick($event)"
+      >
+        <!-- Сетка -->
+        <defs>
+          <pattern id="grid" [attr.width]="scale" [attr.height]="scale" patternUnits="userSpaceOnUse">
+            <path [attr.d]="'M ' + scale + ' 0 L 0 0 0 ' + scale" fill="none" stroke="rgba(0, 245, 212, 0.35)" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#grid)" />
+
+        <!-- Оси -->
+        <line [attr.x1]="svgX(-graphRange)" [attr.y1]="svgY(0)" [attr.x2]="svgX(graphRange)" [attr.y2]="svgY(0)" stroke="#00f5d4" stroke-width="2" marker-end="url(#arrowhead)" />
+        <line [attr.x1]="svgX(0)" [attr.y1]="svgY(-graphRange)" [attr.x2]="svgX(0)" [attr.y2]="svgY(graphRange)" stroke="#00f5d4" stroke-width="2" marker-end="url(#arrowhead)" />
+
+        <!-- Стрелки -->
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+            <polygon points="0 0, 10 3, 0 6" fill="#00f5d4" />
+          </marker>
+        </defs>
+
+        <!-- Области для всех выбранных радиусов -->
+        @for (r of selectedR; track r) {
+          @if (getAbsR(r) > 0) {
+            @if (shouldInvert(r)) {
+              <!-- Отрисовка для отрицательного радиуса: симметрия относительно (0,0) -->
+              <!-- 1 четверть: треугольник (симметрия 3 четверти положительного R) -->
+              <polygon
+                [attr.points]="svgX(0) + ',' + svgY(0) + ' ' + svgX(0) + ',' + svgY(getAbsR(r)/2) + ' ' + svgX(getAbsR(r)) + ',' + svgY(0)"
+                fill="rgba(0, 245, 212, 0.15)"
+                stroke="rgba(0, 245, 212, 0.5)"
+                stroke-width="2"
+                [attr.stroke-dasharray]="'5,5'"
+              />
+              <!-- 2 четверть: квадрат (симметрия 4 четверти положительного R) -->
+              <rect
+                [attr.x]="svgX(-getAbsR(r))"
+                [attr.y]="svgY(getAbsR(r))"
+                [attr.width]="getAbsR(r) * scale"
+                [attr.height]="getAbsR(r) * scale"
+                fill="rgba(0, 245, 212, 0.15)"
+                stroke="rgba(0, 245, 212, 0.5)"
+                stroke-width="2"
+                [attr.stroke-dasharray]="'5,5'"
+              />
+              <!-- 3 четверть: четверть круга (симметрия 1 четверти положительного R) -->
+              <path
+                [attr.d]="'M ' + svgX(-getAbsR(r)/2) + ',' + svgY(0) + ' A ' + (getAbsR(r)/2 * scale) + ',' + (getAbsR(r)/2 * scale) + ' 0 0,0 ' + svgX(0) + ',' + svgY(-getAbsR(r)/2) + ' L ' + svgX(0) + ',' + svgY(0) + ' Z'"
+                fill="rgba(0, 245, 212, 0.15)"
+                stroke="rgba(0, 245, 212, 0.5)"
+                stroke-width="2"
+                [attr.stroke-dasharray]="'5,5'"
+              />
+              <!-- 4 четверть: пусто (симметрия 2 четверти положительного R) -->
+            } @else {
+              <!-- Отрисовка для положительного радиуса -->
+              <!-- 1 четверть: четверть окружности с центром в (0,0) радиусом R/2 -->
+              <path
+                [attr.d]="'M ' + svgX(getAbsR(r)/2) + ',' + svgY(0) + ' A ' + (getAbsR(r)/2 * scale) + ',' + (getAbsR(r)/2 * scale) + ' 0 0,0 ' + svgX(0) + ',' + svgY(getAbsR(r)/2) + ' L ' + svgX(0) + ',' + svgY(0) + ' Z'"
+                fill="rgba(0, 245, 212, 0.2)"
+                stroke="rgba(0, 245, 212, 0.7)"
+                stroke-width="2"
+              />
+              <!-- 2 четверть: пусто (ничего не рисуем) -->
+              <!-- 3 четверть: треугольник по точкам (-R, 0), (0, -R/2), (0, 0) -->
+              <polygon
+                [attr.points]="svgX(-getAbsR(r)) + ',' + svgY(0) + ' ' + svgX(0) + ',' + svgY(-getAbsR(r)/2) + ' ' + svgX(0) + ',' + svgY(0)"
+                fill="rgba(0, 245, 212, 0.2)"
+                stroke="rgba(0, 245, 212, 0.7)"
+                stroke-width="2"
+              />
+              <!-- 4 четверть: квадрат с левым верхним углом в (0,0), размером R x R -->
+              <rect
+                [attr.x]="svgX(0)"
+                [attr.y]="svgY(0)"
+                [attr.width]="getAbsR(r) * scale"
+                [attr.height]="getAbsR(r) * scale"
+                fill="rgba(0, 245, 212, 0.2)"
+                stroke="rgba(0, 245, 212, 0.7)"
+                stroke-width="2"
+              />
+            }
+          }
+        }
+
+        <!-- Точки из результатов (только для выбранных R) -->
+        @for (result of getFilteredResults(); track result.timestamp) {
+          <circle
+            [attr.cx]="svgX(result.x)"
+            [attr.cy]="svgY(result.y)"
+            r="5"
+            [attr.fill]="result.hit ? '#10b981' : '#ef4444'"
+            [attr.stroke]="result.hit ? '#059669' : '#dc2626'"
+            stroke-width="1"
+          />
+        }
+
+        <!-- Подписи осей -->
+        @for (i of getAxisLabels(); track i) {
+          <text [attr.x]="svgX(i)" [attr.y]="svgY(0) + 20" text-anchor="middle" font-size="12" fill="#00f5d4">{{ i }}</text>
+          <text [attr.x]="svgX(0) - 15" [attr.y]="svgY(i)" text-anchor="middle" font-size="12" fill="#00f5d4">{{ i }}</text>
+        }
+      </svg>
+    </div>
+
+    <div class="results-section">
+      <div class="results-header">
+        <h2>Результаты проверок</h2>
+        <button
+          class="btn btn-clear"
+          (click)="clearResults()"
+          [disabled]="results.length === 0"
+        >
+          Очистить историю
+        </button>
+      </div>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>№</th>
+              <th>X</th>
+              <th>Y</th>
+              <th>R</th>
+              <th>Результат</th>
+              <th>Время</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (getFilteredResults().length === 0) {
+              <tr>
+                <td colspan="6" class="no-results">Нет результатов</td>
+              </tr>
+            } @else {
+              @for (result of getPaginatedResults(); track result.timestamp; let i = $index) {
+                <tr [class.hit]="result.hit" [class.miss]="!result.hit">
+                  <td>{{ getRecordNumber(i) }}</td>
+                  <td>{{ formatNumber(result.x) }}</td>
+                  <td>{{ formatNumber(result.y) }}</td>
+                  <td>{{ result.r }}</td>
+                  <td>
+                    <span [class]="result.hit ? 'badge-hit' : 'badge-miss'">
+                      {{ result.hit ? 'Попадание' : 'Промах' }}
+                    </span>
+                  </td>
+                  <td>{{ result.timestamp | date:'short' }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (getFilteredResults().length > 0) {
+        <div class="pagination">
+          <button
+            class="btn-pagination"
+            (click)="previousPage()"
+            [disabled]="currentPage === 1"
+            [class.disabled]="currentPage === 1"
+          >
+            ‹
+          </button>
+
+          @for (page of getPageNumbers(); track page) {
+            @if (page === -1) {
+              <span class="pagination-ellipsis">...</span>
+            } @else {
+              <button
+                class="btn-pagination"
+                [class.active]="currentPage === page"
+                (click)="goToPage(page)"
+              >
+                {{ page }}
+              </button>
+            }
+          }
+
+          <button
+            class="btn-pagination"
+            (click)="nextPage()"
+            [disabled]="currentPage === getTotalPages()"
+            [class.disabled]="currentPage === getTotalPages()"
+          >
+            ›
+          </button>
+        </div>
+      }
+    </div>
+  </main>
+</div>
+
